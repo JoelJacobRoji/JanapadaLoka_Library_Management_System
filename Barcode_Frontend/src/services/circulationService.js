@@ -105,7 +105,7 @@ export const circulationService = {
     }
 
     if (!student) {
-      throw new Error(`No student record found with RFID UID "${cleanRfid}". In your database, students have RFID: RFID10001 (Rahul Kumar) or RFID10002 (Ananya Thomas).`);
+      throw new Error(`No student record found with RFID UID "${cleanRfid}". Check the card number, or use the External member option with their member ID.`);
     }
 
     if (student.account_status !== 'Active') {

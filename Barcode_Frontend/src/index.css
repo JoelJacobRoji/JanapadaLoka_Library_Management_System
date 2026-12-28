@@ -1,7 +1,90 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Newsreader", Georgia, "Times New Roman", serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+
+  --color-paper: #f2f3ee;
+  --color-surface: #ffffff;
+  --color-ink: #1b2340;
+  --color-body: #2a2d33;
+  --color-muted: #686c73;
+  --color-faint: #9a9da3;
+  --color-rule: #d8dad2;
+  --color-rule-soft: #e7e8e2;
+
+  --color-indigo: #2f3e8c;
+  --color-indigo-deep: #24306e;
+  --color-indigo-wash: #eceef7;
+
+  --color-leaf: #2d6a4f;
+  --color-leaf-deep: #22533d;
+  --color-leaf-wash: #e6f0ea;
+
+  --color-kumkum: #a52a22;
+  --color-kumkum-wash: #f8e9e7;
+
+  --color-turmeric: #8a6508;
+  --color-turmeric-wash: #f7efd8;
+}
+
 @layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
   body {
-    @apply bg-slate-50 text-slate-900 font-sans antialiased;
+    @apply bg-paper text-body font-sans antialiased;
+    font-feature-settings: "kern", "liga";
+  }
+  ::selection {
+    background: #d6dbf2;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-indigo);
+    outline-offset: 2px;
+  }
+}
+
+/* One deliberate motion: the stamp lands when a transaction completes */
+@keyframes stamp {
+  0% {
+    opacity: 0;
+    transform: rotate(-8deg) scale(1.6);
+  }
+  60% {
+    opacity: 1;
+    transform: rotate(-8deg) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(-8deg) scale(1);
+  }
+}
+
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.animate-stamp {
+  animation: stamp 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: 0.15s;
+}
+
+.animate-reveal {
+  animation: reveal 0.2s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-stamp,
+  .animate-reveal {
+    animation: none;
   }
 }

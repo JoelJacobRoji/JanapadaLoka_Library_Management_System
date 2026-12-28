@@ -1,180 +1,138 @@
-import React, { useState } from 'react';
-import { Database, CheckCircle, AlertCircle, X, RefreshCw } from 'lucide-react';
-import { getSupabaseConfig, getSupabaseClient } from '../services/supabaseClient';
+import React, { useEffect, useState } from 'react';
+import { X, RefreshCw } from 'lucide-react';
+import { getSupabaseConfig, getSupabaseClient, clearSupabaseCredentials } from '../services/supabaseClient';
+import { Notice } from './desk';
+
+const TABLES = [
+  ['books', 'Catalogue titles'],
+  ['book_copies', 'Physical copies'],
+  ['members', 'Members'],
+  ['admins', 'Librarians'],
+  ['borrowing_records', 'Loan records']
+];
 
 export default function ConnectionModal({ isOpen, onClose }) {
-  const { isConfigured } = getSupabaseConfig();
+  const config = getSupabaseConfig();
   const [testing, setTesting] = useState(false);
-  const [testResult, setTestResult] = useState(null);
-  const [tableCounts, setTableCounts] = useState(null);
+  const [error, setError] = useState('');
+  const [counts, setCounts] = useState(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
-  const handleTestConnection = async () => {
+  const handleTest = async () => {
     setTesting(true);
-    setTestResult(null);
-    setTableCounts(null);
+    setError('');
+    setCounts(null);
     try {
       const client = getSupabaseClient();
-      if (!client) {
-        throw new Error('Supabase client could not be initialized with current credentials.');
-      }
+      if (!client) throw new Error('The database client could not start with the current credentials.');
 
-      // Query each table to diagnose where rows are or if RLS is blocking
-      const [bRes, cRes, mRes, aRes, txRes] = await Promise.all([
-        client.from('books').select('*', { count: 'exact' }),
-        client.from('book_copies').select('*', { count: 'exact' }),
-        client.from('members').select('*', { count: 'exact' }),
-        client.from('admins').select('*', { count: 'exact' }),
-        client.from('borrowing_records').select('*', { count: 'exact' })
-      ]);
+      const results = await Promise.all(
+        TABLES.map(([table]) => client.from(table).select('*', { count: 'exact', head: true }))
+      );
+      const errors = results
+        .map((r, i) => (r.error ? `${TABLES[i][0]}: ${r.error.message}` : null))
+        .filter(Boolean);
+      if (errors.length) throw new Error(errors.join('. '));
 
-      const errors = [];
-      if (bRes.error) errors.push(`books: ${bRes.error.message}`);
-      if (cRes.error) errors.push(`book_copies: ${cRes.error.message}`);
-      if (mRes.error) errors.push(`members: ${mRes.error.message}`);
-      if (aRes.error) errors.push(`admins: ${aRes.error.message}`);
-      if (txRes.error) errors.push(`borrowing_records: ${txRes.error.message}`);
-
-      if (errors.length > 0) {
-        throw new Error(errors.join(' | '));
-      }
-
-      const counts = {
-        books: bRes.count ?? (bRes.data?.length || 0),
-        book_copies: cRes.count ?? (cRes.data?.length || 0),
-        members: mRes.count ?? (mRes.data?.length || 0),
-        admins: aRes.count ?? (aRes.data?.length || 0),
-        borrowing_records: txRes.count ?? (txRes.data?.length || 0)
-      };
-
-      setTableCounts(counts);
-
-      setTestResult({
-        success: true,
-        message: `Connected successfully! Found ${counts.books} books, ${counts.book_copies} copies, ${counts.members} members.`
-      });
+      setCounts(results.map((r, i) => [TABLES[i][1], TABLES[i][0], r.count ?? 0]));
     } catch (err) {
-      setTestResult({
-        success: false,
-        message: err.message || 'Failed to query Supabase database.'
-      });
+      setError(err.message || 'The database could not be queried.');
     } finally {
       setTesting(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fadeIn">
-      <div className="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden">
-        {/* Header */}
-        <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 bg-blue-600 rounded-lg text-white">
-              <Database className="w-4 h-4" />
-            </div>
-            <div>
-              <h3 className="font-bold text-sm">Supabase PostgreSQL Connection</h3>
-              <p className="text-xs text-slate-400">Environment & Live Diagnostics</p>
-            </div>
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-ink/50 p-4 sm:items-center animate-reveal"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="db-title"
+        className="w-full max-w-md overflow-hidden rounded-lg border border-rule bg-surface shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-4 border-b border-rule-soft px-6 pt-5 pb-4">
+          <div>
+            <h2 id="db-title" className="font-serif text-2xl font-medium text-ink">
+              Catalogue database
+            </h2>
+            <p className="mt-0.5 text-sm text-muted">
+              {config.isConfigured ? 'Connected through Supabase.' : 'No Supabase credentials found.'}
+            </p>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="text-slate-400 hover:text-white p-1 rounded-lg transition-colors"
+            aria-label="Close"
+            className="-mr-2 rounded-md p-2 text-muted hover:bg-paper hover:text-ink"
           >
-            <X className="w-5 h-5" />
+            <X className="h-5 w-5" />
           </button>
         </div>
 
-        {/* Form Body */}
-        <div className="p-6 space-y-4">
-          <div className={`p-3.5 rounded-xl text-xs border space-y-1 ${
-            isConfigured
-              ? 'bg-slate-50 text-slate-700 border-slate-200'
-              : 'bg-amber-50 text-amber-800 border-amber-200'
-          }`}>
-            <div className="flex items-center gap-2 font-semibold">
-              <Database className="w-4 h-4 shrink-0 text-blue-600" />
-              <span>
-                {isConfigured
-                  ? 'Database connection configured:'
-                  : 'Database connection not configured.'}
-              </span>
-            </div>
-            {isConfigured && (
-              <p className="font-mono text-[11px] text-slate-500 truncate" title={currentConfig.url}>
-                {currentConfig.url}
+        <div className="space-y-4 px-6 py-5">
+          {config.isConfigured ? (
+            <div>
+              <p className="text-[0.8125rem] text-muted">Project URL</p>
+              <p className="truncate font-mono text-sm text-ink" title={config.url}>
+                {config.url}
               </p>
-            )}
-          </div>
-
-          {testResult && (
-            <div className={`p-3.5 rounded-xl text-xs space-y-2 border ${
-              testResult.success
-                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                : 'bg-rose-50 text-rose-800 border-rose-200'
-            }`}>
-              <div className="flex items-start gap-2">
-                {testResult.success ? (
-                  <CheckCircle className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                ) : (
-                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                )}
-                <div>
-                  <p className="font-semibold">{testResult.success ? 'Connection & Tables Verified' : 'Connection/Query Error'}</p>
-                  <p className="mt-0.5 text-[11px]">{testResult.message}</p>
-                </div>
-              </div>
-
-              {tableCounts && (
-                <div className="pt-2 border-t border-emerald-200/60 grid grid-cols-3 gap-2 font-mono text-[11px]">
-                  <div className="p-1.5 bg-white rounded border border-emerald-100">
-                    <span className="text-slate-400 block text-[9px] uppercase">books:</span>
-                    <strong className="text-slate-800">{tableCounts.books} rows</strong>
-                  </div>
-                  <div className="p-1.5 bg-white rounded border border-emerald-100">
-                    <span className="text-slate-400 block text-[9px] uppercase">book_copies:</span>
-                    <strong className="text-slate-800">{tableCounts.book_copies} rows</strong>
-                  </div>
-                  <div className="p-1.5 bg-white rounded border border-emerald-100">
-                    <span className="text-slate-400 block text-[9px] uppercase">members:</span>
-                    <strong className="text-slate-800">{tableCounts.members} rows</strong>
-                  </div>
-                </div>
-              )}
             </div>
+          ) : (
+            <Notice kind="warn" title="Add your credentials">
+              Set <code className="font-mono">VITE_SUPABASE_URL</code> and{' '}
+              <code className="font-mono">VITE_SUPABASE_ANON_KEY</code> in <code className="font-mono">.env</code>, then
+              restart the dev server.
+            </Notice>
           )}
 
-          <div className="pt-2 flex items-center justify-between gap-3 border-t border-slate-100">
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleTestConnection}
-                disabled={testing || !isConfigured}
-                className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors flex items-center gap-1.5 disabled:opacity-50"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${testing ? 'animate-spin' : ''}`} />
-                <span>{testing ? 'Testing Tables...' : 'Test Database Tables'}</span>
-              </button>
+          {error && <Notice title="The check failed">{error}</Notice>}
 
-              <button
-                type="button"
-                onClick={clearSupabaseCredentials}
-                title="Clear browser local cache and reload from .env"
-                className="px-3 py-2 text-xs font-medium text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition-colors"
-              >
-                Reload from .env
-              </button>
-            </div>
+          {counts && (
+            <table className="w-full text-sm">
+              <caption className="pb-2 text-left text-[0.8125rem] text-leaf">All tables answered.</caption>
+              <tbody className="divide-y divide-rule-soft border-y border-rule-soft">
+                {counts.map(([label, table, n]) => (
+                  <tr key={table}>
+                    <th scope="row" className="py-2 text-left font-normal text-body">
+                      {label} <span className="font-mono text-[0.75rem] text-faint">{table}</span>
+                    </th>
+                    <td className="py-2 text-right font-mono text-ink tabular-nums">{n}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
 
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-xl transition-colors"
-            >
-              Close
-            </button>
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-rule-soft bg-paper/60 px-6 py-4">
+          <button
+            type="button"
+            onClick={clearSupabaseCredentials}
+            className="text-sm font-medium text-muted underline-offset-4 hover:text-ink hover:underline"
+          >
+            Reload from .env
+          </button>
+          <button
+            type="button"
+            onClick={handleTest}
+            disabled={testing || !config.isConfigured}
+            className="inline-flex h-10 items-center gap-2 rounded-lg bg-ink px-4 text-sm font-semibold text-white hover:bg-indigo-deep disabled:opacity-40"
+          >
+            <RefreshCw className={`h-4 w-4 ${testing ? 'animate-spin' : ''}`} />
+            {testing ? 'Checking tables…' : 'Check tables'}
+          </button>
         </div>
       </div>
     </div>

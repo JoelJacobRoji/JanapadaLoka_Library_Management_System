@@ -245,7 +245,7 @@ $$;
 
 -- Default Admin
 INSERT INTO public.admins (admin_id, full_name, email, role)
-VALUES (1, 'Chief Librarian', 'librarian@christuniversity.in', 'Head Librarian')
+VALUES (1, 'Chief Librarian', 'librarian@janapadaloka.in', 'Head Librarian')
 ON CONFLICT (email) DO NOTHING;
 
 -- Demonstration Book: Python Programming
