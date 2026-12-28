@@ -1,6 +1,65 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import ConnectionModal from '../components/ConnectionModal';
-import { getSupabaseConfig } from '../services/supabaseClient';
+import { getSupabaseConfig, getSupabaseClient } from '../services/supabaseClient';
+
+const RECHECK_MS = 60_000;
+
+const PILL = {
+  checking: { dot: 'bg-white/40 animate-pulse', label: 'Checking catalogue…' },
+  connected: { dot: 'bg-[#7fd3a8]', label: 'Catalogue connected' },
+  unreachable: { dot: 'bg-[#f08a7e]', label: 'Can’t reach catalogue' },
+  error: { dot: 'bg-[#f08a7e]', label: 'Catalogue error' },
+  unconfigured: { dot: 'bg-[#f0c75e]', label: 'Connect catalogue' }
+};
+
+/* Ask the database for one row to learn whether it is really answering. */
+async function probeCatalogue() {
+  if (!getSupabaseConfig().isConfigured) return { status: 'unconfigured' };
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return { status: 'unreachable', detail: 'This computer is offline.' };
+  }
+  try {
+    const client = getSupabaseClient();
+    if (!client) return { status: 'unconfigured' };
+    const { error } = await client.from('book_copies').select('book_id').limit(1);
+    if (!error) return { status: 'connected' };
+    if (/failed to fetch|network|load failed/i.test(error.message)) {
+      return { status: 'unreachable', detail: 'The database didn’t answer. The Supabase project may be paused.' };
+    }
+    return { status: 'error', detail: error.message };
+  } catch (err) {
+    return { status: 'unreachable', detail: err.message };
+  }
+}
+
+function useCatalogueStatus() {
+  const [state, setState] = useState({ status: 'checking' });
+
+  const check = useCallback(async () => {
+    setState((s) => (s.status === 'connected' ? s : { status: 'checking' }));
+    setState(await probeCatalogue());
+  }, []);
+
+  useEffect(() => {
+    check();
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') check();
+    }, RECHECK_MS);
+    const onFocus = () => check();
+    const onOffline = () => setState({ status: 'unreachable', detail: 'This computer is offline.' });
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('online', onFocus);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('online', onFocus);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, [check]);
+
+  return [state, check];
+}
 
 export function Mark() {
   return (
@@ -13,7 +72,8 @@ export function Mark() {
 
 export default function CirculationLayout({ children, staff, onSignOut }) {
   const [dbModalOpen, setDbModalOpen] = useState(false);
-  const { isConfigured } = getSupabaseConfig();
+  const [catalogue, recheck] = useCatalogueStatus();
+  const pill = PILL[catalogue.status];
 
   const today = new Intl.DateTimeFormat('en-IN', {
     weekday: 'long',
@@ -39,14 +99,12 @@ export default function CirculationLayout({ children, staff, onSignOut }) {
             <button
               type="button"
               onClick={() => setDbModalOpen(true)}
-              aria-label={isConfigured ? 'Catalogue connected' : 'Connect catalogue'}
+              aria-label={`${pill.label}. Open database details`}
+              title={catalogue.detail || pill.label}
               className="inline-flex items-center gap-2 rounded-full border border-white/20 px-3 py-1.5 text-[0.8125rem] font-medium text-white/90 transition-colors hover:border-white/40 hover:bg-white/5"
             >
-              <span
-                className={`h-2 w-2 rounded-full ${isConfigured ? 'bg-[#7fd3a8]' : 'bg-[#f0c75e]'}`}
-                aria-hidden="true"
-              />
-              <span className="hidden sm:inline">{isConfigured ? 'Catalogue connected' : 'Connect catalogue'}</span>
+              <span className={`h-2 w-2 rounded-full ${pill.dot}`} aria-hidden="true" />
+              <span className="hidden sm:inline" aria-live="polite">{pill.label}</span>
             </button>
             {staff && (
               <div className="flex items-center gap-3 border-l border-white/15 pl-5">
@@ -75,7 +133,14 @@ export default function CirculationLayout({ children, staff, onSignOut }) {
         </p>
       </footer>
 
-      <ConnectionModal isOpen={dbModalOpen} onClose={() => setDbModalOpen(false)} />
+      <ConnectionModal
+        isOpen={dbModalOpen}
+        status={catalogue}
+        onClose={() => {
+          setDbModalOpen(false);
+          recheck();
+        }}
+      />
     </div>
   );
 }

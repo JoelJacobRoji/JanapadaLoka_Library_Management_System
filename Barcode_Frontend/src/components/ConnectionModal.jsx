@@ -11,7 +11,7 @@ const TABLES = [
   ['borrowing_records', 'Loan records']
 ];
 
-export default function ConnectionModal({ isOpen, onClose }) {
+export default function ConnectionModal({ isOpen, onClose, status }) {
   const config = getSupabaseConfig();
   const [testing, setTesting] = useState(false);
   const [error, setError] = useState('');
@@ -68,7 +68,13 @@ export default function ConnectionModal({ isOpen, onClose }) {
               Catalogue database
             </h2>
             <p className="mt-0.5 text-sm text-muted">
-              {config.isConfigured ? 'Connected through Supabase.' : 'No Supabase credentials found.'}
+              {!config.isConfigured
+                ? 'No Supabase credentials found.'
+                : status?.status === 'connected'
+                  ? 'Supabase is answering.'
+                  : status?.status === 'checking'
+                    ? 'Checking the connection…'
+                    : 'Supabase isn’t answering right now.'}
             </p>
           </div>
           <button
@@ -94,6 +100,12 @@ export default function ConnectionModal({ isOpen, onClose }) {
               Set <code className="font-mono">VITE_SUPABASE_URL</code> and{' '}
               <code className="font-mono">VITE_SUPABASE_ANON_KEY</code> in <code className="font-mono">.env</code>, then
               restart the dev server.
+            </Notice>
+          )}
+
+          {config.isConfigured && !error && !counts && (status?.status === 'unreachable' || status?.status === 'error') && (
+            <Notice title={status.status === 'unreachable' ? 'Can’t reach the database' : 'The database returned an error'}>
+              {status.detail} If the project was paused, restore it in the Supabase dashboard.
             </Notice>
           )}
 
