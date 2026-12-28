@@ -70,7 +70,31 @@ export function Mark() {
   );
 }
 
-export default function CirculationLayout({ children, staff, onSignOut }) {
+function Nav({ page, className = '' }) {
+  const links = [
+    ['desk', '#/', 'Circulation'],
+    ['librarians', '#/librarians', 'Librarians']
+  ];
+  return (
+    <nav aria-label="Sections" className={`flex gap-6 ${className}`}>
+      {links.map(([id, href, label]) => (
+        <a
+          key={id}
+          href={href}
+          aria-current={page === id ? 'page' : undefined}
+          className={`border-b-2 py-1 text-sm font-medium transition-colors ${
+            page === id ? 'border-white text-white' : 'border-transparent text-white/65 hover:text-white'
+          }`}
+        >
+          {label}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+export default function CirculationLayout({ children, staff, page = 'desk', onSignOut }) {
+  const showNav = staff?.role === 'Head Librarian';
   const [dbModalOpen, setDbModalOpen] = useState(false);
   const [catalogue, recheck] = useCatalogueStatus();
   const pill = PILL[catalogue.status];
@@ -92,10 +116,11 @@ export default function CirculationLayout({ children, staff, onSignOut }) {
               <p className="truncate font-serif text-lg font-medium">Janapada Loka Library</p>
               <p className="text-[0.8125rem] text-white/60">Circulation desk</p>
             </div>
+            {showNav && <Nav page={page} className="ml-6 hidden border-l border-white/15 pl-6 lg:flex" />}
           </div>
 
           <div className="flex items-center gap-3 sm:gap-5">
-            <p className="hidden text-sm text-white/70 md:block">{today}</p>
+            <p className={`hidden text-sm text-white/70 ${showNav ? 'xl:block' : 'md:block'}`}>{today}</p>
             <button
               type="button"
               onClick={() => setDbModalOpen(true)}
@@ -123,6 +148,7 @@ export default function CirculationLayout({ children, staff, onSignOut }) {
             )}
           </div>
         </div>
+        {showNav && <Nav page={page} className="mx-auto max-w-6xl border-t border-white/10 pt-2 pb-2.5 lg:hidden" />}
       </header>
 
       <main className="flex-1 px-4 pt-8 pb-16 sm:px-6 sm:pt-10">{children}</main>

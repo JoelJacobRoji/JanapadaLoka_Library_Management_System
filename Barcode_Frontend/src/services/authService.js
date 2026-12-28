@@ -11,10 +11,11 @@ async function loadStaff(user) {
   if (!user?.email) return null;
   const { data, error } = await client()
     .from('admins')
-    .select('admin_id, full_name, email, role, username')
+    .select('*')
     .ilike('email', user.email)
     .maybeSingle();
   if (error) throw new Error(error.message);
+  if (data && data.is_active === false) return null;
   return data;
 }
 
